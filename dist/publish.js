@@ -1,7 +1,7 @@
 /**
 * ---
 *
-* @hanazuki/release-gems -- 1.1.0
+* @hanazuki/release-gems -- 1.2.1
 *
 * ## License (MIT)
 *
@@ -2120,7 +2120,7 @@
 *
 * ---
 *
-* brace-expansion -- 2.0.2
+* brace-expansion -- 2.0.3
 *
 * ## License (MIT)
 *
@@ -26068,7 +26068,7 @@ function flattenError(error, mapper = (issue) => issue.message) {
 		fieldErrors
 	};
 }
-function formatError$1(error, mapper = (issue) => issue.message) {
+function formatError$2(error, mapper = (issue) => issue.message) {
 	const fieldErrors = { _errors: [] };
 	const processError = (error) => {
 		for (const issue of error.issues) if (issue.code === "invalid_union" && issue.errors.length) issue.errors.map((issues) => processError({ issues }));
@@ -27546,6 +27546,24 @@ const $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
 		return payload;
 	};
 });
+const $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
+	$ZodType.init(inst, def);
+	if (def.values.length === 0) throw new Error("Cannot create literal schema with no valid values");
+	const values = new Set(def.values);
+	inst._zod.values = values;
+	inst._zod.pattern = new RegExp(`^(${def.values.map((o) => typeof o === "string" ? escapeRegex(o) : o ? escapeRegex(o.toString()) : String(o)).join("|")})$`);
+	inst._zod.parse = (payload, _ctx) => {
+		const input = payload.value;
+		if (values.has(input)) return payload;
+		payload.issues.push({
+			code: "invalid_value",
+			values: def.values,
+			input,
+			inst
+		});
+		return payload;
+	};
+});
 const $ZodTransform = /* @__PURE__ */ $constructor("$ZodTransform", (inst, def) => {
 	$ZodType.init(inst, def);
 	inst._zod.parse = (payload, ctx) => {
@@ -28758,6 +28776,27 @@ const enumProcessor = (schema, _ctx, json, _params) => {
 	if (values.every((v) => typeof v === "string")) json.type = "string";
 	json.enum = values;
 };
+const literalProcessor = (schema, ctx, json, _params) => {
+	const def = schema._zod.def;
+	const vals = [];
+	for (const val of def.values) if (val === void 0) {
+		if (ctx.unrepresentable === "throw") throw new Error("Literal `undefined` cannot be represented in JSON Schema");
+	} else if (typeof val === "bigint") if (ctx.unrepresentable === "throw") throw new Error("BigInt literals cannot be represented in JSON Schema");
+	else vals.push(Number(val));
+	else vals.push(val);
+	if (vals.length === 0) {} else if (vals.length === 1) {
+		const val = vals[0];
+		json.type = val === null ? "null" : typeof val;
+		if (ctx.target === "draft-04" || ctx.target === "openapi-3.0") json.enum = [val];
+		else json.const = val;
+	} else {
+		if (vals.every((v) => typeof v === "number")) json.type = "number";
+		if (vals.every((v) => typeof v === "string")) json.type = "string";
+		if (vals.every((v) => typeof v === "boolean")) json.type = "boolean";
+		if (vals.every((v) => v === null)) json.type = "null";
+		json.enum = vals;
+	}
+};
 const customProcessor = (_schema, ctx, _json, _params) => {
 	if (ctx.unrepresentable === "throw") throw new Error("Custom types cannot be represented in JSON Schema");
 };
@@ -28971,7 +29010,7 @@ const initializer = (inst, issues) => {
 	$ZodError.init(inst, issues);
 	inst.name = "ZodError";
 	Object.defineProperties(inst, {
-		format: { value: (mapper) => formatError$1(inst, mapper) },
+		format: { value: (mapper) => formatError$2(inst, mapper) },
 		flatten: { value: (mapper) => flattenError(inst, mapper) },
 		addIssue: { value: (issue) => {
 			inst.issues.push(issue);
@@ -29411,6 +29450,23 @@ function _enum(values, params) {
 	return new ZodEnum({
 		type: "enum",
 		entries: Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values,
+		...normalizeParams(params)
+	});
+}
+const ZodLiteral = /* @__PURE__ */ $constructor("ZodLiteral", (inst, def) => {
+	$ZodLiteral.init(inst, def);
+	ZodType.init(inst, def);
+	inst._zod.processJSONSchema = (ctx, json, params) => literalProcessor(inst, ctx, json, params);
+	inst.values = new Set(def.values);
+	Object.defineProperty(inst, "value", { get() {
+		if (def.values.length > 1) throw new Error("This schema contains multiple valid literal values. Use `.values` instead.");
+		return def.values[0];
+	} });
+});
+function literal(value, params) {
+	return new ZodLiteral({
+		type: "literal",
+		values: Array.isArray(value) ? value : [value],
 		...normalizeParams(params)
 	});
 }
@@ -64721,7 +64777,7 @@ var require_balanced_match = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	}
 }));
 //#endregion
-//#region node_modules/.pnpm/brace-expansion@2.0.2/node_modules/brace-expansion/index.js
+//#region node_modules/.pnpm/brace-expansion@2.0.3/node_modules/brace-expansion/index.js
 var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var balanced = require_balanced_match();
 	module.exports = expandTop;
@@ -64812,7 +64868,7 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 				var x = numeric(n[0]);
 				var y = numeric(n[1]);
 				var width = Math.max(n[0].length, n[1].length);
-				var incr = n.length == 3 ? Math.abs(numeric(n[2])) : 1;
+				var incr = n.length == 3 ? Math.max(Math.abs(numeric(n[2])), 1) : 1;
 				var test = lte;
 				if (y < x) {
 					incr *= -1;
@@ -95968,7 +96024,7 @@ var common = {
 	isNegativeZero,
 	extend
 };
-function formatError(exception, compact) {
+function formatError$1(exception, compact) {
 	var where = "", message = exception.reason || "(unknown reason)";
 	if (!exception.mark) return message;
 	if (exception.mark.name) where += "in \"" + exception.mark.name + "\" ";
@@ -95981,14 +96037,14 @@ function YAMLException$1(reason, mark) {
 	this.name = "YAMLException";
 	this.reason = reason;
 	this.mark = mark;
-	this.message = formatError(this, false);
+	this.message = formatError$1(this, false);
 	if (Error.captureStackTrace) Error.captureStackTrace(this, this.constructor);
 	else this.stack = (/* @__PURE__ */ new Error()).stack || "";
 }
 YAMLException$1.prototype = Object.create(Error.prototype);
 YAMLException$1.prototype.constructor = YAMLException$1;
 YAMLException$1.prototype.toString = function toString(compact) {
-	return this.name + ": " + formatError(this, compact);
+	return this.name + ": " + formatError$1(this, compact);
 };
 var exception = YAMLException$1;
 function getLine(buffer, lineStart, lineEnd, position, maxLineLength) {
@@ -97944,16 +98000,25 @@ codec(string().regex(integer), int$1(), {
 });
 //#endregion
 //#region src/lib/artifact.ts
+const ARTIFACT_VERSION = "2026-03-19";
 const FilenameSchema = string().min(1).regex(/^[^/]+$/, { message: "should not contain /" });
-const GemArtifactIndexSchema = object({
+const GemArtifactIndexJson = json(object({
+	version: literal(ARTIFACT_VERSION),
 	gem: object({ filename: FilenameSchema }),
 	attestations: array(object({
 		filename: FilenameSchema,
 		mediaType: string(),
 		sha256: string()
 	}))
-});
-const GemArtifactIndexJson = json(GemArtifactIndexSchema);
+}));
+function parseGemArtifactIndex(json) {
+	try {
+		return GemArtifactIndexJson.decode(json);
+	} catch (cause) {
+		if (cause instanceof $ZodError && cause.issues.some((i) => i.path[0] === "version")) throw new Error("Artifact schema mismatch. Ensure the build and publish actions are pinned to the same release.", { cause });
+		throw new Error("Failed to parse artifact index", { cause });
+	}
+}
 /**
 * Download all release-gems-* artifacts for the current workflow run.
 * Returns paths to directories containing the downloaded files.
@@ -97965,7 +98030,7 @@ async function downloadGemArtifacts() {
 	return Promise.all(gemArtifacts.map(async (artifact) => {
 		const { downloadPath } = await client.downloadArtifact(artifact.id, { path: node_path.join(node_os.tmpdir(), `release-gems-dl-${artifact.id}`) });
 		if (downloadPath == null) throw new Error("Something went wrong");
-		const index = GemArtifactIndexSchema.parse(GemArtifactIndexJson.decode(await node_fs.promises.readFile(node_path.join(downloadPath, "index.json"), { encoding: "utf8" })));
+		const index = parseGemArtifactIndex(await node_fs.promises.readFile(node_path.join(downloadPath, "index.json"), { encoding: "utf8" }));
 		if (!node_fs.existsSync(node_path.join(downloadPath, index.gem.filename))) throw new Error(`Gem '${index.gem.filename}' does not exist in the downloaded artifact archive #${artifact.id} '${artifact.name}'`);
 		for (const attestation of index.attestations) if (!node_fs.existsSync(node_path.join(downloadPath, attestation.filename))) throw new Error(`Attestation '${attestation.filename}' does not exist in the downloaded artifact archive #${artifact.id} '${artifact.name}'`);
 		return {
@@ -98029,10 +98094,34 @@ async function loadConfig(workspace, context, octokit) {
 		})).data;
 		if (!Array.isArray(data) && data.type === "file" && data.content) return parseConfig(Buffer.from(data.content, "base64").toString("utf8"));
 		throw new Error("Something went wrong when fetching .github/release-gems.yml");
-	} catch (err) {
-		if (err.status === 404) return DEFAULT_CONFIG;
-		throw err;
+	} catch (cause) {
+		if (cause.status === 404) return DEFAULT_CONFIG;
+		throw new Error("Error while fetching .github/release-gems.yml from GitHub", { cause });
 	}
+}
+//#endregion
+//#region src/lib/error.ts
+function appendError(lines, prefix, err, maxDepth, indent) {
+	const isError = err instanceof Error;
+	const [firstLine, ...restLines] = (isError ? err.message : String(err)).split("\n");
+	lines.push(`${indent}${prefix}${firstLine}`);
+	for (const line of restLines) lines.push(`${indent}${line}`);
+	if (!isError) return;
+	const childIndent = `${indent}| `;
+	const hasCause = err.cause !== void 0;
+	const isAggregate = err instanceof AggregateError && err.errors.length > 0;
+	if (!isAggregate && !hasCause) return;
+	if (maxDepth <= 0) {
+		lines.push(`${childIndent}(further causes omitted)`);
+		return;
+	}
+	if (isAggregate) for (const [i, subErr] of err.errors.entries()) appendError(lines, `${i + 1}. `, subErr, maxDepth - 1, childIndent);
+	if (hasCause) appendError(lines, "Caused by: ", err.cause, maxDepth - 1, childIndent);
+}
+function formatError(err, maxDepth = 10) {
+	const lines = [];
+	appendError(lines, "", err, maxDepth, "");
+	return lines.join("\n");
 }
 //#endregion
 //#region src/lib/input.ts
@@ -98048,7 +98137,7 @@ function getInputs(schemata) {
 		if (result.success) values[name] = result.data;
 		else for (const issue of result.error.issues) errors.push(`${name}: ${issue.message}`);
 	}
-	if (errors.length > 0) throw new Error(`Invalid inputs:\n${errors.join("\n")}`);
+	if (errors.length > 0) throw new AggregateError(errors, "Invalid inputs");
 	return values;
 }
 stringbool({
@@ -98104,9 +98193,8 @@ async function loadGemCredentials(credentialsPath = node_path.join(node_os.homed
 	let content;
 	try {
 		content = await node_fs.promises.readFile(credentialsPath, "utf8");
-	} catch (err) {
-		if (err.code === "ENOENT") throw new Error(`Credentials file not found ${credentialsPath}`);
-		throw err;
+	} catch (cause) {
+		throw new Error(`Unable to load gem credentials from ${credentialsPath}`, { cause });
 	}
 	try {
 		return GemCredentialsYaml.decode(content);
@@ -98345,11 +98433,11 @@ async function run() {
 				release,
 				artifacts
 			});
-			await finalize({
+			if (!(await finalize({
 				octokit,
 				repo,
 				release
-			});
+			})).immutable) warning("Immutable releases are not enabled for this repository. Enable them in repository settings to strengthen supply-chain security.");
 		}
 	});
 	const credentials = registries.some((r) => new URL(r.host).hostname !== "rubygems.org") ? await loadGemCredentials() : void 0;
@@ -98358,7 +98446,7 @@ async function run() {
 	});
 }
 const completed = run().catch((err) => {
-	setFailed(err instanceof Error ? err.message : String(err));
+	setFailed(formatError(err));
 });
 //#endregion
 exports.completed = completed;

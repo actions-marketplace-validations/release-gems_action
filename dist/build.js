@@ -1,7 +1,7 @@
 /**
 * ---
 *
-* @hanazuki/release-gems -- 1.1.0
+* @hanazuki/release-gems -- 1.2.1
 *
 * ## License (MIT)
 *
@@ -2120,7 +2120,7 @@
 *
 * ---
 *
-* brace-expansion -- 2.0.2
+* brace-expansion -- 2.0.3
 *
 * ## License (MIT)
 *
@@ -5718,6 +5718,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 	enumerable: true
 }) : target, mod));
 //#endregion
+let node_child_process = require("node:child_process");
+node_child_process = __toESM(node_child_process);
 let node_crypto = require("node:crypto");
 node_crypto = __toESM(node_crypto);
 let node_fs = require("node:fs");
@@ -5758,8 +5760,6 @@ let node_https = require("node:https");
 node_https = __toESM(node_https);
 let node_process = require("node:process");
 node_process = __toESM(node_process);
-let node_child_process = require("node:child_process");
-node_child_process = __toESM(node_child_process);
 //#region node_modules/.pnpm/@actions+github@9.0.0/node_modules/@actions/github/lib/context.js
 var Context = class {
 	/**
@@ -46670,7 +46670,7 @@ var require_balanced_match = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	}
 }));
 //#endregion
-//#region node_modules/.pnpm/brace-expansion@2.0.2/node_modules/brace-expansion/index.js
+//#region node_modules/.pnpm/brace-expansion@2.0.3/node_modules/brace-expansion/index.js
 var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var balanced = require_balanced_match();
 	module.exports = expandTop;
@@ -46761,7 +46761,7 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 				var x = numeric(n[0]);
 				var y = numeric(n[1]);
 				var width = Math.max(n[0].length, n[1].length);
-				var incr = n.length == 3 ? Math.abs(numeric(n[2])) : 1;
+				var incr = n.length == 3 ? Math.max(Math.abs(numeric(n[2])), 1) : 1;
 				var test = lte;
 				if (y < x) {
 					incr *= -1;
@@ -61084,7 +61084,7 @@ function flattenError(error, mapper = (issue) => issue.message) {
 		fieldErrors
 	};
 }
-function formatError$1(error, mapper = (issue) => issue.message) {
+function formatError$2(error, mapper = (issue) => issue.message) {
 	const fieldErrors = { _errors: [] };
 	const processError = (error) => {
 		for (const issue of error.issues) if (issue.code === "invalid_union" && issue.errors.length) issue.errors.map((issues) => processError({ issues }));
@@ -64026,7 +64026,7 @@ const initializer = (inst, issues) => {
 	$ZodError.init(inst, issues);
 	inst.name = "ZodError";
 	Object.defineProperties(inst, {
-		format: { value: (mapper) => formatError$1(inst, mapper) },
+		format: { value: (mapper) => formatError$2(inst, mapper) },
 		flatten: { value: (mapper) => flattenError(inst, mapper) },
 		addIssue: { value: (issue) => {
 			inst.issues.push(issue);
@@ -122391,7 +122391,7 @@ var common = {
 	isNegativeZero,
 	extend
 };
-function formatError(exception, compact) {
+function formatError$1(exception, compact) {
 	var where = "", message = exception.reason || "(unknown reason)";
 	if (!exception.mark) return message;
 	if (exception.mark.name) where += "in \"" + exception.mark.name + "\" ";
@@ -122404,14 +122404,14 @@ function YAMLException$1(reason, mark) {
 	this.name = "YAMLException";
 	this.reason = reason;
 	this.mark = mark;
-	this.message = formatError(this, false);
+	this.message = formatError$1(this, false);
 	if (Error.captureStackTrace) Error.captureStackTrace(this, this.constructor);
 	else this.stack = (/* @__PURE__ */ new Error()).stack || "";
 }
 YAMLException$1.prototype = Object.create(Error.prototype);
 YAMLException$1.prototype.constructor = YAMLException$1;
 YAMLException$1.prototype.toString = function toString(compact) {
-	return this.name + ": " + formatError(this, compact);
+	return this.name + ": " + formatError$1(this, compact);
 };
 var exception = YAMLException$1;
 function getLine(buffer, lineStart, lineEnd, position, maxLineLength) {
@@ -124372,8 +124372,10 @@ const separatedString = (separator, itemSchema) => codec(string(), array(itemSch
 const newlineSeparatedString = (itemSchema) => separatedString("\n", itemSchema);
 //#endregion
 //#region src/lib/artifact.ts
+const ARTIFACT_VERSION = "2026-03-19";
 const FilenameSchema = string().min(1).regex(/^[^/]+$/, { message: "should not contain /" });
 const GemArtifactIndexJson = json(object({
+	version: literal(ARTIFACT_VERSION),
 	gem: object({ filename: FilenameSchema }),
 	attestations: array(object({
 		filename: FilenameSchema,
@@ -124384,7 +124386,10 @@ const GemArtifactIndexJson = json(object({
 async function uploadGemArtifact({ gemspec, directory, index, retentionDays }) {
 	const artifactName = `release-gems-${gemspec.name}-${gemspec.platform}`;
 	const indexPath = node_path.join(directory, "index.json");
-	await node_fs.promises.writeFile(indexPath, GemArtifactIndexJson.encode(index));
+	await node_fs.promises.writeFile(indexPath, GemArtifactIndexJson.encode({
+		version: ARTIFACT_VERSION,
+		...index
+	}));
 	await client.uploadArtifact(artifactName, [
 		indexPath,
 		node_path.join(directory, index.gem.filename),
@@ -124435,6 +124440,30 @@ async function loadConfigLocal(workspace) {
 		if (isENOENT(err)) return DEFAULT_CONFIG;
 		throw err;
 	});
+}
+//#endregion
+//#region src/lib/error.ts
+function appendError(lines, prefix, err, maxDepth, indent) {
+	const isError = err instanceof Error;
+	const [firstLine, ...restLines] = (isError ? err.message : String(err)).split("\n");
+	lines.push(`${indent}${prefix}${firstLine}`);
+	for (const line of restLines) lines.push(`${indent}${line}`);
+	if (!isError) return;
+	const childIndent = `${indent}| `;
+	const hasCause = err.cause !== void 0;
+	const isAggregate = err instanceof AggregateError && err.errors.length > 0;
+	if (!isAggregate && !hasCause) return;
+	if (maxDepth <= 0) {
+		lines.push(`${childIndent}(further causes omitted)`);
+		return;
+	}
+	if (isAggregate) for (const [i, subErr] of err.errors.entries()) appendError(lines, `${i + 1}. `, subErr, maxDepth - 1, childIndent);
+	if (hasCause) appendError(lines, "Caused by: ", err.cause, maxDepth - 1, childIndent);
+}
+function formatError(err, maxDepth = 10) {
+	const lines = [];
+	appendError(lines, "", err, maxDepth, "");
+	return lines.join("\n");
 }
 //#endregion
 //#region src/lib/env.ts
@@ -124514,7 +124543,7 @@ ${script}
 end
   write_result data: func.call
 rescue => e
-  write_result error: "#{e.class}: #{e.message}"
+  write_result error: e.full_message(highlight: false, order: :bottom)
 end
 `;
 	const child = await (async () => {
@@ -124589,8 +124618,8 @@ return {
 			schema: GemspecSchema,
 			sandbox
 		});
-	} catch (err) {
-		throw new Error(`failed to inspect ${gemspecPath}`, { cause: err });
+	} catch (cause) {
+		throw new Error(`failed to inspect ${gemspecPath}`, { cause });
 	}
 }
 const GemBuildResultSchema = object({ path: string() });
@@ -124613,8 +124642,8 @@ return {path: gem_path}
 			schema: GemBuildResultSchema,
 			sandbox
 		});
-	} catch (err) {
-		throw new Error(`failed to build gem from ${gemspecPath}`, { cause: err });
+	} catch (cause) {
+		throw new Error(`failed to build gem from ${gemspecPath}`, { cause });
 	}
 }
 //#endregion
@@ -124681,7 +124710,7 @@ function getInputs(schemata) {
 		if (result.success) values[name] = result.data;
 		else for (const issue of result.error.issues) errors.push(`${name}: ${issue.message}`);
 	}
-	if (errors.length > 0) throw new Error(`Invalid inputs:\n${errors.join("\n")}`);
+	if (errors.length > 0) throw new AggregateError(errors, "Invalid inputs");
 	return values;
 }
 const booleanInput = stringbool({
@@ -124744,14 +124773,14 @@ async function loadSbom(path, predicateTypeOverride) {
 	let content;
 	try {
 		content = await node_fs.promises.readFile(path, { encoding: "utf8" });
-	} catch {
-		throw new Error(`SBOM file not found: ${path}`);
+	} catch (cause) {
+		throw new Error(`SBOM file not found: ${path}`, { cause });
 	}
 	let parsed;
 	try {
 		parsed = JSON.parse(content);
-	} catch {
-		throw new Error("SBOM file is not valid JSON. Only JSON-format SBOMs are supported.");
+	} catch (cause) {
+		throw new Error("SBOM file is not valid JSON. Only JSON-format SBOMs are supported.", { cause });
 	}
 	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("SBOM file must be a JSON object.");
 	const predicate = parsed;
@@ -124951,8 +124980,58 @@ async function attestSbom({ subjects, sbomPath, predicateTypeOverride, token }) 
 		sha256: sha256hex(bundle)
 	};
 }
+async function setupBubblewrap(sandboxConfig) {
+	if (!node_fs.existsSync("/usr/bin/apt-get")) throw new Error("install-bubblewrap requires a Debian/Ubuntu runner with apt-get available");
+	info("Installing bubblewrap...");
+	await new Promise((resolve, reject) => {
+		const script = [
+			"apt-get update",
+			"apt-get install -y bubblewrap apparmor-profiles",
+			"ln -s /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/",
+			"systemctl reload apparmor"
+		].join("\n");
+		const child = node_child_process.spawn("sudo", ["bash", "-uexs"], { stdio: [
+			"pipe",
+			"inherit",
+			"inherit"
+		] });
+		child.stdin.end(script);
+		child.on("error", reject);
+		child.on("exit", (code) => {
+			if (code === 0) resolve();
+			else reject(/* @__PURE__ */ new Error(`bubblewrap installation exited with code ${code}`));
+		});
+	});
+	info("Verifying bubblewrap...");
+	const { cmd, args, extraFds } = await applySandbox({
+		cmd: "/bin/echo",
+		args: ["It works!"],
+		cwd: process.cwd(),
+		config: sandboxConfig
+	});
+	await new Promise((resolve, reject) => {
+		const child = (() => {
+			try {
+				return node_child_process.spawn(cmd, args, { stdio: [
+					"inherit",
+					"inherit",
+					"inherit",
+					...extraFds
+				] });
+			} finally {
+				for (const fd of extraFds) fd.close();
+			}
+		})();
+		child.on("error", reject);
+		child.on("exit", (code) => {
+			if (code === 0) resolve();
+			else reject(/* @__PURE__ */ new Error(`bwrap verification exited with code ${code}`));
+		});
+	});
+	info("Bubblewrap verification passed.");
+}
 async function run() {
-	const { "github-token": token, "retention-days": retentionDays, ruby, sbom: sbomPath, "sbom-predicate-type": predicateTypeOverride, "verify-tag": verifyTagInput, sandbox, "sandbox-isolate-network": sandboxIsolateNetwork, "sandbox-writable-paths": sandboxWritablePaths } = getInputs({
+	const { "github-token": token, "retention-days": retentionDays, ruby, sbom: sbomPath, "sbom-predicate-type": predicateTypeOverride, "verify-tag": verifyTagInput, sandbox, "sandbox-isolate-network": sandboxIsolateNetwork, "sandbox-writable-paths": sandboxWritablePaths, "install-bubblewrap": installBubblewrap } = getInputs({
 		"github-token": string(),
 		"retention-days": stringToInt.optional(),
 		ruby: string().default("ruby"),
@@ -124964,7 +125043,8 @@ async function run() {
 			return v ? "bubblewrap" : null;
 		}).default(null),
 		"sandbox-isolate-network": booleanInput.default(true),
-		"sandbox-writable-paths": newlineSeparatedString(string().refine((p) => !p.includes("\0"), "path must not contain null bytes").refine((p) => node_path.isAbsolute(p), "path must be absolute").transform((p) => node_path.resolve(p))).default([])
+		"sandbox-writable-paths": newlineSeparatedString(string().refine((p) => !p.includes("\0"), "path must not contain null bytes").refine((p) => node_path.isAbsolute(p), "path must be absolute").transform((p) => node_path.resolve(p))).default([]),
+		"install-bubblewrap": booleanInput.optional()
 	});
 	const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
 	const sandboxConfig = {
@@ -124972,6 +125052,7 @@ async function run() {
 		isolateNetwork: sandboxIsolateNetwork,
 		writablePaths: [node_path.resolve(workspace), ...sandboxWritablePaths]
 	};
+	if (installBubblewrap ?? sandbox === "bubblewrap") await group("Set up bubblewrap", () => setupBubblewrap(sandboxConfig));
 	const config = await loadConfigLocal(workspace);
 	const tagInfo = parseTag(context$2.ref);
 	if (verifyTagInput && tagInfo !== null) await verifyTag({
@@ -125015,7 +125096,7 @@ async function run() {
 	});
 }
 const completed = run().catch((err) => {
-	setFailed(err instanceof Error ? err.message : String(err));
+	setFailed(formatError(err));
 });
 //#endregion
 exports.completed = completed;

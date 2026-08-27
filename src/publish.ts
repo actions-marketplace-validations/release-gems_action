@@ -4,6 +4,7 @@ import * as github from "@actions/github";
 import * as z from "zod";
 import { downloadGemArtifacts, type GemArtifactIndex } from "#/artifact";
 import { loadConfig } from "#/config";
+import { formatError } from "#/error";
 import { getInputs } from "#/input";
 import { loadGemCredentials, pushToRegistry, RUBYGEMS_ORG } from "#/registry";
 import * as rel from "#/release";
@@ -142,11 +143,13 @@ async function run(): Promise<void> {
     });
     if (release.draft) {
       await pushToRelease({ octokit, repo, release, artifacts });
-      await rel.finalize({
-        octokit,
-        repo,
-        release,
-      });
+      const finalized = await rel.finalize({ octokit, repo, release });
+      if (!finalized.immutable) {
+        core.warning(
+          "Immutable releases are not enabled for this repository. " +
+            "Enable them in repository settings to strengthen supply-chain security.",
+        );
+      }
     }
   });
 
@@ -174,7 +177,7 @@ async function run(): Promise<void> {
 }
 
 export const completed = run().catch((err) => {
-  core.setFailed(err instanceof Error ? err.message : String(err));
+  core.setFailed(formatError(err));
 });
 
 if (import.meta.vitest) {
@@ -186,6 +189,7 @@ if (import.meta.vitest) {
         {
           directory: "/dl/artifact-1",
           index: {
+            version: "2026-03-19" as const,
             gem: { filename: "foo-1.0.0-x86_64-linux.gem" },
             attestations: [
               {
@@ -200,6 +204,7 @@ if (import.meta.vitest) {
         {
           directory: "/dl/artifact-2",
           index: {
+            version: "2026-03-19" as const,
             gem: { filename: "foo-1.0.0-arm64-linux.gem" },
             attestations: [
               {

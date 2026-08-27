@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v1.2.1 (2026-03-31)
+
+- Error reporting now surfaces the full error tree, including cause chains and `AggregateError` sub-errors.
+
+## v1.2.0 (2026-03-30)
+
+- The `publish` action now warns when immutable releases are not enabled for the repository.
+- Added `install-bubblewrap` input to the `build` action to automatically install bubblewrap and configure AppArmor before building (defaults to `true` when `sandbox: bubblewrap`).
+
 ## v1.1.0 (2026-03-24)
 
 - Added `sandbox` option to the `build` action to isolate gem builds and hooks using bubblewrap, preventing subprocesses from accessing secrets.
